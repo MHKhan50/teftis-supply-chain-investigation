@@ -61,6 +61,25 @@ review because the evidence is missing.
 Data from a Masmatix Business Suite cold store (chamber temperature logs) or pharmacy (batch and expiry) can be
 exported to these CSV layouts.
 
+## More tools
+
+`teftis recall` now also writes `timeline.svg`, `flow.svg` (where the stock went; sites with missing records in
+red), a recall notice draft per site in `notices/`, an Urdu summary in the case file, and with `--regulator FSA`
+(or FSS, MHRA, DRAP, PFA) the regulator report draft. Every case is added to a hash-chained `case_log.jsonl`.
+
+| Command | What it does |
+|---|---|
+| `teftis shared MOVES --lot L` | from a complaint: the source lots, and every other product made from them |
+| `teftis quality MOVES` | duplicates, zero or negative quantities, future dates, shipped before made, sold where never received |
+| `teftis drill MOVES --lot L` | mock recall: quantity accounted for, sites with gaps, pass or fail |
+| `teftis risk incidents.csv [--deliveries d.csv]` | supplier risk from incident history, recent incidents weighted more |
+| `teftis coldchain ... --profile vaccine` | rules for vaccine, insulin, biologic, chilled food, fresh meat, dairy, frozen or ambient medicine |
+| `teftis daily readings.csv` | the last 24 hours: excursions and loggers that went silent (exit 1, for a schedule) |
+| `teftis logger export.csv --location "Fridge A"` | Testo, ELPRO, Sensitech, LogTag and similar exports (°C or °F) into readings |
+| `teftis notes photo.jpg note.pdf --from Depot --to "Shop 1"` | lots and quantities from delivery notes (OCR) into movements to check |
+| `teftis epcis events.json` | GS1 EPCIS 2.0 events (shipping, selling, destroying, transformations) into movements |
+| `teftis barcode "(01)...(10)...(17)..."` | a GS1 barcode: GTIN, batch, expiry, serial |
+
 ## How reliable the checks are
 
 Measured by `eval/sim_bench.py` (2 seconds) on simulated supply chains and fridges where the true answer is known.

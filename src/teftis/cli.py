@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
 from pathlib import Path
 
 from . import casefile, coldchain, trace
@@ -17,6 +18,11 @@ def main(argv=None) -> int:
     r.add_argument("moves", type=Path)
     r.add_argument("--lot", required=True)
     r.add_argument("--out", type=Path, default=Path("out"))
+    r.add_argument("--product", default="")
+    r.add_argument("--reason", default="")
+    r.add_argument("--company", default="")
+    r.add_argument("--contact", default="")
+    r.add_argument("--regulator", choices=["FSA", "FSS", "MHRA", "DRAP", "PFA"], help="also draft the regulator report")
     c = sub.add_parser("coldchain")
     c.add_argument("readings", type=Path)
     c.add_argument("stays", type=Path)
@@ -25,8 +31,40 @@ def main(argv=None) -> int:
     c.add_argument("--minutes", type=float, default=60.0, help="allowed minutes outside range per stay")
     c.add_argument("--hard-high", type=float, default=25.0)
     c.add_argument("--interval", type=float, default=15.0, help="logger interval in minutes")
+    c.add_argument("--profile", help="rules for a product type: vaccine, insulin, biologic, chilled food, fresh meat, "
+                   "dairy, frozen, ambient medicine")
     c.add_argument("--out", type=Path, default=Path("out"))
+    sh = sub.add_parser("shared", help="from a complaint: the source lots and every other product made from them")
+    sh.add_argument("moves", type=Path)
+    sh.add_argument("--lot", required=True)
+    q = sub.add_parser("quality", help="record problems that would make a recall miss stock")
+    q.add_argument("moves", type=Path)
+    dr = sub.add_parser("drill", help="mock recall: time, quantity accounted for, sites with gaps")
+    dr.add_argument("moves", type=Path)
+    dr.add_argument("--lot", required=True)
+    rk = sub.add_parser("risk", help="supplier risk from incidents (CSV: date,supplier,severity)")
+    rk.add_argument("incidents", type=Path)
+    rk.add_argument("--deliveries", type=Path, help="CSV: supplier,deliveries")
+    nt = sub.add_parser("notes", help="read lots and quantities from delivery notes (photos, PDFs or text) into moves")
+    nt.add_argument("files", nargs="+", type=Path)
+    nt.add_argument("--from", dest="src", required=True)
+    nt.add_argument("--to", dest="dst", required=True)
+    nt.add_argument("--out", type=Path, default=Path("out/moves_from_notes.csv"))
+    ep = sub.add_parser("epcis", help="GS1 EPCIS 2.0 JSON events into a movement log")
+    ep.add_argument("file", type=Path)
+    ep.add_argument("--out", type=Path, default=Path("out/moves_from_epcis.csv"))
+    bc = sub.add_parser("barcode", help="read a GS1 barcode string: GTIN, batch, expiry, serial")
+    bc.add_argument("code")
+    lg = sub.add_parser("logger", help="a logger export (Testo, ELPRO, Sensitech, LogTag...) into readings.csv")
+    lg.add_argument("file", type=Path)
+    lg.add_argument("--location", required=True)
+    lg.add_argument("--out", type=Path, default=Path("out/readings.csv"))
+    dc = sub.add_parser("daily", help="last 24 hours: excursions and silent loggers (exit 1 if any)")
+    dc.add_argument("readings", type=Path)
+    dc.add_argument("--profile", default="vaccine")
     a = p.parse_args(argv)
+    if a.cmd not in ("recall", "coldchain"):
+        return _more(a)
     a.out.mkdir(parents=True, exist_ok=True)
     if a.cmd == "recall":
         moves = trace.load_moves(a.moves)
@@ -40,16 +78,96 @@ def main(argv=None) -> int:
             w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["site"])
             w.writeheader()
             w.writerows(rows)
-        (a.out / "recall_case.md").write_text(casefile.recall_md(a.lot, rows, moves, origin), encoding="utf-8")
-        print(f"{len(rows)} sites; written to {a.out}/recall_case.md")
+        from . import more
+        case = (casefile.recall_md(a.lot, rows, moves, origin) + "\n## خلاصہ (اردو)\n\n"
+                + more.urdu_summary(a.lot, rows) + "\n")
+        (a.out / "recall_case.md").write_text(case, encoding="utf-8")
+        (a.out / "timeline.svg").write_text(more.timeline_svg(moves, a.lot), encoding="utf-8")
+        (a.out / "flow.svg").write_text(more.flow_svg(moves, a.lot), encoding="utf-8")
+        product, reason = a.product or a.lot, a.reason or "to be completed"
+        notices = a.out / "notices"
+        notices.mkdir(exist_ok=True)
+        for r in rows:
+            if float(r["received"]) > 0:
+                safe = re.sub(r"\W+", "_", r["site"]).strip("_")
+                (notices / f"{safe}.txt").write_text(more.recall_notice(r["site"], a.lot, product, reason,
+                                                                         a.contact or a.company), encoding="utf-8")
+        if a.regulator:
+            (a.out / f"report_{a.regulator}.md").write_text(more.regulator_report(
+                a.regulator, a.lot, product, reason, rows, a.company, a.contact), encoding="utf-8")
+        more.log_case(a.out / "case_log.jsonl", "recall traced", {"lot": a.lot, "sites": len(rows)})
+        print(f"{len(rows)} sites; written to {a.out}/recall_case.md (with timeline, flow chart and notice drafts)")
         return 0
-    rule = coldchain.Rule(a.low, a.high, a.minutes, a.hard_high, interval_min=a.interval)
+    if a.profile:
+        from . import more
+        rule = more.profile(a.profile)
+    else:
+        rule = coldchain.Rule(a.low, a.high, a.minutes, a.hard_high, interval_min=a.interval)
     rd = coldchain.load_readings(a.readings)
     rv = coldchain.review(coldchain.load_stays(a.stays), rd, rule)
     ex = coldchain.excursions(rd, rule)
     (a.out / "coldchain_case.md").write_text(casefile.coldchain_md(rv, ex, rule), encoding="utf-8")
     print(f"{len(ex)} excursions, {sum(bool(r.reasons) for r in rv)} lot stays for QA review; "
           f"written to {a.out}/coldchain_case.md")
+    return 0
+
+
+def _more(a) -> int:
+    import json
+
+    from . import more
+    if a.cmd == "shared":
+        for src, prods in more.shared(trace.load_moves(a.moves), a.lot).items():
+            print(f"source {src} also went into: {', '.join(sorted(prods))}")
+    elif a.cmd == "quality":
+        issues = more.quality(trace.load_moves(a.moves))
+        print("\n".join(f"- {i}" for i in issues) or "No problems found.")
+        return 1 if issues else 0
+    elif a.cmd == "drill":
+        print(json.dumps(more.drill(trace.load_moves(a.moves), a.lot), indent=1))
+    elif a.cmd == "risk":
+        with open(a.incidents, encoding="utf-8") as f:
+            inc = list(csv.DictReader(f))
+        dl = None
+        if a.deliveries:
+            with open(a.deliveries, encoding="utf-8") as f:
+                dl = list(csv.DictReader(f))
+        for r in more.supplier_risk(inc, dl):
+            print(f"- {r['supplier']}: {r['level']} ({r['score']}, {r['incidents']} incidents)")
+    elif a.cmd in ("notes", "epcis"):
+        moves = []
+        if a.cmd == "notes":
+            for f in a.files:
+                text = f.read_text(encoding="utf-8") if f.suffix.lower() in (".txt", ".md") else more.ocr(f)
+                moves += more.note_moves(text, a.src, a.dst)
+        else:
+            moves = more.epcis_moves(json.loads(a.file.read_text(encoding="utf-8")))
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        with open(a.out, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["lot", "from", "to", "qty", "date", "kind"])
+            for m in moves:
+                w.writerow([m.lot, m.src, m.dst, m.qty, m.day.isoformat(), m.kind])
+        print(f"{len(moves)} movements written to {a.out}; check them before tracing")
+    elif a.cmd == "barcode":
+        print(json.dumps(more.gs1(a.code), indent=1))
+    elif a.cmd == "logger":
+        rd = more.load_logger_export(a.file, a.location)
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        with open(a.out, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["logger", "location", "time", "temp_c"])
+            for r in rd:
+                w.writerow([r.logger, r.location, r.t.isoformat(), r.temp])
+        print(f"{len(rd)} readings written to {a.out}")
+    elif a.cmd == "daily":
+        res = more.daily_check(coldchain.load_readings(a.readings), more.profile(a.profile))
+        for e in res["excursions"]:
+            print(f"EXCURSION {e['location']}: {e['minutes']:.0f} min, peak {e['peak']} °C ({e['side']})")
+        for s in res["silent"]:
+            print("SILENT", s)
+        print("all within limits" if not res["alert"] else "check the above")
+        return 1 if res["alert"] else 0
     return 0
 
 
