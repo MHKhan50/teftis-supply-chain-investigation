@@ -50,9 +50,46 @@ review because the evidence is missing.
 Data from a Masmatix Business Suite cold store (chamber temperature logs) or pharmacy (batch and expiry) can be
 exported to these CSV layouts.
 
+## How reliable the checks are
+
+Measured by `eval/sim_bench.py` (2 seconds) on simulated supply chains and fridges where the true answer is known.
+
+**Recall tracing**: 300 random networks per row (plant, 1-3 production steps, 2-4 depots, 6-20 shops), then ship
+records deleted at random, as when a delivery note is never entered. Counted over every site that truly holds
+affected stock at the end:
+
+| Delivery records lost | Site listed | Not listed, but a missing record is flagged at it or at its sender | Silent miss |
+|---|---|---|---|
+| 0 | 100.0% (on-hand exact: 100.0%) | 0.0% | 0.0% |
+| 1 | 96.3% | 2.7% | 1.0% |
+| 2 | 92.7% | 5.7% | 1.6% |
+| 4 | 84.5% | 12.3% | 3.2% |
+
+With complete records the trace is exact. With lost records, most gaps show up as a mass-balance flag. The silent
+misses are shops whose only delivery note is lost and that recorded no sale afterwards: nothing in the records
+points to them, except that their supplier appears to still hold the stock. That is why a recall must count what is
+physically on the shelf at every depot listed as holding stock.
+
+**Cold chain**: 400 fridge-days simulated minute by minute (door openings, defrosts, power cuts of 5-200 minutes,
+logger dropouts). The truth uses every minute; TEFTİŞ sees only the logger.
+
+| Logger interval | Lots that need review, flagged | Missed | Fine lots flagged | …of which only for missing logger data |
+|---|---|---|---|---|
+| 5 min | 100.0% | 0 of 188 | 61 | 61 |
+| 15 min | 95.7% | 8 of 188 | 62 | 62 |
+| 30 min | 92.5% | 14 of 188 | 69 | 69 |
+
+Every false alarm comes from a logger gap longer than the allowance: by design, time without readings is missing
+evidence, never a safe period. The misses at 15 and 30 minutes are short excursions that fell between two readings,
+so a 5-minute logging interval is worth it for products with a short allowance.
+
+![Simulated recall and cold-chain checks](figures/sim_bench.png)
+
 ## Limits
 
-- The records are taken as given; TEFTİŞ shows where they do not add up but cannot find what was never recorded.
+- The records are taken as given; TEFTİŞ shows where they do not add up but cannot find what was never recorded
+  (1-3% silent misses in the simulation above when delivery notes are lost).
+- The benchmark is simulated; real record errors (wrong lot numbers, typed quantities) are not modelled yet.
 - Allowances and limits differ by product; set them from the product's stability data, not the defaults.
 - Proposals are for a qualified person (QA or a food-safety officer) to decide.
 
@@ -61,7 +98,8 @@ exported to these CSV layouts.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-ruff check src tests figures && pytest -q
+ruff check src tests figures eval && pytest -q
+python eval/sim_bench.py                  # reliability benchmark, 2 seconds
 ```
 
 ## Authors

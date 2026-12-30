@@ -23,10 +23,10 @@ def test_forward_and_backward_lots(moves):
 
 def test_mass_balance_per_site(moves):
     rows = {r["site"]: r for r in trace.notice_rows(trace.trace(moves, "FLOUR-0412"), {"Bakery"})}
-    assert set(rows) == {"Depot North", "Depot South", "Shop 1", "Shop 2", "Shop 3"}      # unrelated lot excluded
+    assert set(rows) == {"Depot North", "Depot South", "Shop 1", "Shop 2", "Shop 3"}  # unrelated lot excluded
     assert rows["Shop 3"]["may_remain"] == 220 and rows["Depot North"]["may_remain"] == 130
     assert rows["Depot South"]["may_remain"] == -20 and rows["Depot South"]["check"] != "OK"
-    assert list(rows)[0] == "Depot South"                                                   # problems first
+    assert list(rows)[0] == "Depot South"  # problems first
 
 
 def test_bad_row_is_reported(tmp_path):
@@ -62,8 +62,8 @@ def test_review_example():
     rd = coldchain.load_readings(EX / "coldchain" / "readings.csv")
     rv = {x.lot: x for x in coldchain.review(coldchain.load_stays(EX / "coldchain" / "stays.csv"), rd, rule)}
     assert rv["INS-5521"].minutes_out == 105 and "allowance" in rv["INS-5521"].reasons[0]
-    assert rv["VAC-1180"].proposal == "within allowance"                  # arrived after the excursion
-    assert any("no readings" in x for x in rv["EPO-3307"].reasons)       # a gap is missing evidence
+    assert rv["VAC-1180"].proposal == "within allowance"  # arrived after the excursion
+    assert any("no readings" in x for x in rv["EPO-3307"].reasons)  # a gap is missing evidence
 
 
 def test_freezing_and_hard_limit():
@@ -77,8 +77,18 @@ def test_freezing_and_hard_limit():
 def test_cli(tmp_path):
     assert main(["recall", str(EX / "recall" / "moves.csv"), "--lot", "FLOUR-0412", "--out", str(tmp_path)]) == 0
     assert "490 units" in (tmp_path / "recall_case.md").read_text()
-    assert main(["coldchain", str(EX / "coldchain" / "readings.csv"), str(EX / "coldchain" / "stays.csv"),
-                 "--out", str(tmp_path)]) == 0
+    assert (
+        main(
+            [
+                "coldchain",
+                str(EX / "coldchain" / "readings.csv"),
+                str(EX / "coldchain" / "stays.csv"),
+                "--out",
+                str(tmp_path),
+            ]
+        )
+        == 0
+    )
     assert "INS-5521" in (tmp_path / "coldchain_case.md").read_text()
     with pytest.raises(SystemExit):
         main(["recall", str(EX / "recall" / "moves.csv"), "--lot", "NOPE", "--out", str(tmp_path)])
