@@ -1,0 +1,16 @@
+lot,from,to,qty,date,kind
+BREAD-2207,FLOUR-0412,BREAD-2207,0,2026-11-02,made_from
+BUNS-2208,FLOUR-0412,BUNS-2208,0,2026-11-02,made_from
+FLOUR-0412,WHEAT-77,FLOUR-0412,0,2026-10-28,made_from
+BREAD-2207,Bakery,Depot North,400,2026-11-03,ship
+BREAD-2207,Bakery,Depot South,300,2026-11-03,ship
+BUNS-2208,Bakery,Depot North,200,2026-11-03,ship
+BREAD-2207,Depot North,Shop 1,150,2026-11-04,ship
+BREAD-2207,Depot North,Shop 2,200,2026-11-04,ship
+BUNS-2208,Depot North,Shop 2,120,2026-11-04,ship
+BREAD-2207,Depot South,Shop 3,320,2026-11-04,ship
+BREAD-2207,Shop 1,Shop 1,90,2026-11-05,sold
+BREAD-2207,Shop 2,Shop 2,200,2026-11-05,sold
+BUNS-2208,Shop 2,Shop 2,40,2026-11-05,sold
+BREAD-2207,Shop 3,Shop 3,100,2026-11-05,sold
+BREAD-9999,Bakery,Shop 9,50,2026-11-03,ship
