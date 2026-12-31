@@ -132,6 +132,27 @@ ruff check src tests figures eval && pytest -q
 python eval/sim_bench.py                  # reliability benchmark, 2 seconds
 ```
 
+## Several companies and warehouses, FSA alerts and Business Suite stock
+
+```bash
+teftis network --log Supplier=supplier_moves.csv --log Buyer=buyer_moves.csv --links links.csv \
+               --company Buyer --lot B-9
+teftis fsa-alerts stock.csv --since 2026-12-01
+teftis fsa-alerts "Faisalabad shop=batches.json" "Lahore shop=lahore.json"
+```
+
+- **Across companies and warehouses.** Each company keeps its own log, site names and lot codes. `links.csv`
+  (`kind,company_a,code_a,company_b,code_b`) says which lots are the same physical lot (the supplier's S-77 is the
+  buyer's B-9) and which sites are the same place. The trace runs over the joined log and the totals are split back
+  per company, with linked sites counted as shared.
+- **FSA alerts.** Product recall notices, allergy alerts and food alerts for action from the Food Standards
+  Agency's open API (Open Government Licence), compared with the stock at each site by product name and batch code.
+  Each match is graded: batch matches (hold the stock and confirm), product matches but the batch differs, or the
+  alert lists no batch. The command exits 1 when any batch matches, so it can run on a schedule. It never recalls
+  anything itself. `TEFTIS_LOCAL_ONLY=1` stops the fetch; `--file` checks alerts saved earlier.
+- **Business Suite stock.** Batch lists saved from the Masmatix Business Suite (`itemName`, `batchNumber`,
+  `quantity`, `expiresOn`) are read directly; `SITE=file.json` names the shop each file came from.
+
 ## Authors
 
 **Muzammal Hussain** — Software engineer, data scientist and AI researcher based in Glasgow, United Kingdom

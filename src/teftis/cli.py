@@ -6,9 +6,54 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import sys
 from pathlib import Path
 
 from . import casefile, coldchain, trace
+
+
+def _network(a) -> int:
+    import json as _json
+    from datetime import date as _date
+    from datetime import timedelta as _td
+
+    from . import network
+
+    if a.cmd == "network":
+        logs = {}
+        for item in a.log:
+            name, _, path = item.partition("=")
+            if not path:
+                print("--log needs COMPANY=moves.csv", file=sys.stderr)
+                return 2
+            logs[name.strip()] = Path(path)
+        res = network.network_trace(logs, a.links, a.company, a.lot)
+        print(f"lot {res['lot']} across {len(logs)} logs")
+        for r in res["rows"]:
+            print(f"  {r['site']:<28} received {r['received']:>8g}  may remain {r['may_remain']:>8g}  {r['check']}")
+        for c, d in res["by_company"].items():
+            print(f"{c}: {d['sites']} site(s), {d['may_remain']:g} may remain, {d['gaps']} with missing records")
+        return 0
+    since = a.since or (_date.today() - _td(days=30)).isoformat()
+    raw = (_json.loads(a.file.read_text(encoding="utf-8")).get("items", []) if a.file
+           else network.fetch_fsa(since))
+    alerts = [network.parse_alert(i) for i in raw]
+    stock = []
+    for s in a.stock:
+        name, _, path = str(s).partition("=") if "=" in str(s) else ("", "", str(s))
+        stock += network.load_stock(Path(path), name)
+    hits = network.match_alerts(alerts, stock)
+    a.out.mkdir(parents=True, exist_ok=True)
+    f = a.out / "fsa_alert_matches.csv"
+    with open(f, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=["alert", "type", "level", "site", "product", "lot", "qty", "allergens",
+                                            "title", "url"])
+        w.writeheader()
+        w.writerows(hits)
+    print(f"{len(alerts)} alerts since {since}; {len(hits)} possible match(es) in your stock -> {f}")
+    for h in hits[:20]:
+        print(f"  {h['alert']} {h['site']}: {h['product']} lot {h['lot'] or '-'} ({h['qty']:g}) - {h['level']}")
+    return 1 if any(h["level"].startswith("batch") for h in hits) else 0
 
 
 def main(argv=None) -> int:
@@ -23,6 +68,17 @@ def main(argv=None) -> int:
     r.add_argument("--company", default="")
     r.add_argument("--contact", default="")
     r.add_argument("--regulator", choices=["FSA", "FSS", "MHRA", "DRAP", "PFA"], help="also draft the regulator report")
+    nw = sub.add_parser("network", help="trace a lot across several companies' or warehouses' movement logs")
+    nw.add_argument("--log", action="append", required=True, help="COMPANY=moves.csv, once per company or warehouse")
+    nw.add_argument("--links", type=Path, help="CSV kind,company_a,code_a,company_b,code_b joining lots and sites")
+    nw.add_argument("--company", required=True, help="the company whose lot code you give")
+    nw.add_argument("--lot", required=True)
+    fa = sub.add_parser("fsa-alerts", help="FSA recall and allergy alerts checked against your stock at each site")
+    fa.add_argument("stock", nargs="+", help="CSV site,product,lot,qty[,best_before], or Business "
+                    "Suite batch JSON (SITE=batches.json names its shop)")
+    fa.add_argument("--since", help="YYYY-MM-DD (default: 30 days ago)")
+    fa.add_argument("--file", type=Path, help="alerts saved earlier (the API's JSON) instead of fetching")
+    fa.add_argument("--out", type=Path, default=Path("out"))
     c = sub.add_parser("coldchain")
     c.add_argument("readings", type=Path)
     c.add_argument("stays", type=Path)
@@ -63,6 +119,8 @@ def main(argv=None) -> int:
     dc.add_argument("readings", type=Path)
     dc.add_argument("--profile", default="vaccine")
     a = p.parse_args(argv)
+    if a.cmd in ("network", "fsa-alerts"):
+        return _network(a)
     if a.cmd not in ("recall", "coldchain"):
         return _more(a)
     a.out.mkdir(parents=True, exist_ok=True)
