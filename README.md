@@ -153,6 +153,18 @@ teftis fsa-alerts "Faisalabad shop=batches.json" "Lahore shop=lahore.json"
 - **Business Suite stock.** Batch lists saved from the Masmatix Business Suite (`itemName`, `batchNumber`,
   `quantity`, `expiresOn`) are read directly; `SITE=file.json` names the shop each file came from.
 
+
+## Use it as an MCP server
+
+MCP (Model Context Protocol) is the open standard agents and AI apps use to find and call each other's tools.
+`teftis-mcp` (or `python -m teftis.mcp_server`) starts TEFTİŞ as an MCP server over stdio, with no extra packages:
+its commands become tools that MUAVİN, other agents, or any MCP client can call. Commands that serve, send, publish
+or delete are not offered, so a person still takes those steps. A client configuration looks like:
+
+```json
+{"mcpServers": {"teftis": {"command": "teftis-mcp"}}}
+```
+
 ## Authors
 
 **Muzammal Hussain** — Software engineer, data scientist and AI researcher based in Glasgow, United Kingdom

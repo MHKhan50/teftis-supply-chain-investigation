@@ -18,6 +18,7 @@ dev = ["pytest>=7", "ruff>=0.6", "matplotlib>=3.7"]
 
 [project.scripts]
 teftis = "teftis.cli:main"
+teftis-mcp = "teftis.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
