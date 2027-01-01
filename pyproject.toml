@@ -8,7 +8,7 @@ version = "0.2.0"
 description = "Records-based investigation of product recalls and cold-chain excursions"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = {text = "Proprietary"}
 authors = [{ name = "Muzammal Hussain", email = "muzammal@masmatixinnovations.co.uk" }]
 dependencies = []
 
